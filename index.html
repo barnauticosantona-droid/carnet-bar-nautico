@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bar Náutico · Tarjeta de Puntos</title>
+  <style>
+    :root {
+      --bg: #111315; --card: #1b1f24; --card-2: #242a31;
+      --text: #f4f6f8; --muted: #9aa5b1; --accent: #e09f3e; --ok: #2a9d8f; --warn: #e76f51;
+      --border: rgba(255,255,255,0.09); --radius: 16px;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; }
+    .app { max-width: 820px; margin: 0 auto; display: grid; gap: 16px; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: grid; gap: 12px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+    button, input, select { border-radius: 10px; border: 1px solid var(--border); background: var(--card-2); color: var(--text); padding: 10px 12px; font-size: 0.95rem; }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent); color: #141414; border: none; }
+    button.ok { background: var(--ok); color: #fff; border: none; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+    .stamps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    .stamp { aspect-ratio: 1; border-radius: 12px; border: 1.5px dashed rgba(255,255,255,0.2); display: grid; place-items: center; font-weight: 800; color: var(--muted); }
+    .stamp.filled { border-style: solid; border-color: var(--accent); background: rgba(224,159,62,0.2); color: var(--accent); }
+    .muted { color: var(--muted); font-size: 0.88rem; }
+    .link-box { background: var(--card-2); padding: 10px 12px; border-radius: 10px; word-break: break-all; font-size: 0.85rem; }
+    .qr-wrap { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+    #qrCanvas { background: #fff; padding: 8px; border-radius: 12px; }
+    .alert { background: rgba(231,111,81,0.16); border: 1px solid rgba(231,111,81,0.5); color: #ffd4c9; padding: 10px 12px; border-radius: 10px; font-size: 0.9rem; }
+    .hidden { display: none; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+</head>
+<body>
+  <div class="app">
+    <div class="panel">
+      <div class="row">
+        <div>
+          <h1 style="margin:0;font-size:1.25rem;">Bar Náutico · 10 = 1 Gratis</h1>
+          <div class="muted">Cafés · Cervezas · Vinos</div>
+        </div>
+        <button id="toggleStaffBtn" class="primary">Modo Barra (PIN)</button>
+      </div>
+    </div>
+
+    <div id="staffPanel" class="panel hidden">
+      <div class="row" style="justify-content:flex-start;">
+        <select id="clientSelect"></select>
+        <input id="newName" type="text" placeholder="Nombre o mote del cliente" />
+        <button id="createBtn" class="ok">+ Crear tarjeta</button>
+      </div>
+      <div class="link-box">
+        Enlace personal: <strong id="shareUrl"></strong>
+        <button id="copyUrlBtn" style="margin-left:8px;">Copiar enlace</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="row">
+        <div>
+          <div style="font-weight:700;font-size:1.15rem;" id="clientName">Cargando...</div>
+          <div class="muted" id="clientIdText"></div>
+          <div class="muted" id="lastStampInfo"></div>
+        </div>
+        <span class="muted" id="statusText"></span>
+      </div>
+      <div id="antiFraudBox" class="alert hidden"></div>
+      <div id="qrSection" class="qr-wrap hidden">
+        <canvas id="qrCanvas" width="140" height="140"></canvas>
+        <div style="display:grid;gap:8px;">
+          <div class="muted">Enséñalo en barra o descárgalo para guardarlo en tu móvil.</div>
+          <button id="downloadQrBtn" class="primary">Descargar QR (PNG)</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="cardsGrid" class="grid"></div>
+  </div>
+
+  <script type="module">
+    import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+    const SUPABASE_URL = 'https://xmqzvslgrazmjafohbvh.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_ZdztrgCJeunSmVCKIujI7g_WWLOFv83';
+    const STAFF_PIN = '1234';
+    const GOAL = 10;
+    const COOLDOWN_MINUTES = 10;
+
+    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const params = new URLSearchParams(location.search);
+    const lockedClientId = params.get('c');
+
+    let staffMode = false;
+    let clients = [];
+    let current = null;
+
+    const CATS = [
+      { key: 'cafes', rewardKey: 'rewards_cafes', label: 'Cafés', icon: '☕' },
+      { key: 'cervezas', rewardKey: 'rewards_cervezas', label: 'Cervezas', icon: '🍺' },
+      { key: 'vinos', rewardKey: 'rewards_vinos', label: 'Vinos', icon: '🍷' }
+    ];
+
+    function clientShareLink(id) {
+      const url = new URL(location.href);
+      url.searchParams.set('c', id);
+      return url.toString();
+    }
+
+    function formatDate(iso) {
+      if (!iso) return 'Sin sellos todavía';
+      const d = new Date(iso);
+      return d.toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
+    }
+
+    function minutesSince(iso) {
+      if (!iso) return Infinity;
+      return (Date.now() - new Date(iso).getTime()) / 60000;
+    }
+
+    async function loadData() {
+      document.getElementById('statusText').textContent = 'Sincronizando...';
+      if (lockedClientId && !staffMode) {
+        const { data, error } = await supabase.from('loyalty_cards').select('*').eq('id', lockedClientId).single();
+        current = error ? null : data;
+      } else {
+        const { data } = await supabase.from('loyalty_cards').select('*').order('updated_at', { ascending: false });
+        clients = data || [];
+        current = clients.find(x => x.id === current?.id) || clients[0] || null;
+      }
+      document.getElementById('statusText').textContent = 'Actualizado';
+      render();
+    }
+
+    function renderQr(url) {
+      const qrSection = document.getElementById('qrSection');
+      if (!current) return qrSection.classList.add('hidden');
+      qrSection.classList.remove('hidden');
+      const canvas = document.getElementById('qrCanvas');
+      if (window.QRCode) {
+        window.QRCode.toCanvas(canvas, url, { width: 140, margin: 1 });
+      }
+    }
+
+    function render() {
+      document.getElementById('staffPanel').classList.toggle('hidden', !staffMode);
+      document.getElementById('toggleStaffBtn').textContent = staffMode ? 'Salir de Modo Barra' : 'Modo Barra (PIN)';
+
+      const select = document.getElementById('clientSelect');
+      select.innerHTML = clients.map(c => `<option value="${c.id}" ${current?.id === c.id ? 'selected' : ''}>${c.name}</option>`).join('');
+
+      const antiFraudBox = document.getElementById('antiFraudBox');
+      antiFraudBox.classList.add('hidden');
+
+      if (!current) {
+        document.getElementById('clientName').textContent = 'Tarjeta no encontrada';
+        document.getElementById('clientIdText').textContent = lockedClientId ? `Código: ${lockedClientId}` : 'Crea tu primer cliente en Modo Barra.';
+        document.getElementById('lastStampInfo').textContent = '';
+        document.getElementById('qrSection').classList.add('hidden');
+        document.getElementById('cardsGrid').innerHTML = '';
+        return;
+      }
+
+      const shareUrl = clientShareLink(current.id);
+      document.getElementById('clientName').textContent = current.name;
+      document.getElementById('clientIdText').textContent = `Código: ${current.id}`;
+      const catLabel = CATS.find(c => c.key === current.last_stamp_cat)?.label || '';
+      document.getElementById('lastStampInfo').textContent =
+        current.last_stamp_at
+          ? `Último sello: ${formatDate(current.last_stamp_at)} (${catLabel})`
+          : 'Último sello: ninguno todavía';
+
+      const mins = minutesSince(current.last_stamp_at);
+      if (staffMode && mins < COOLDOWN_MINUTES) {
+        antiFraudBox.textContent = `Aviso antifraude: esta tarjeta recibió un sello hace ${Math.max(1, Math.floor(mins))} min. Verifica antes de volver a sellar.`;
+        antiFraudBox.classList.remove('hidden');
+      }
+
+      document.getElementById('shareUrl').textContent = shareUrl;
+      renderQr(shareUrl);
+
+      document.getElementById('cardsGrid').innerHTML = CATS.map(cat => {
+        const count = current[cat.key] || 0;
+        const rewards = current[cat.rewardKey] || 0;
+        const stamps = Array.from({ length: GOAL }, (_, i) =>
+          `<div class="stamp ${i < count ? 'filled' : ''}">${i < count ? cat.icon : i + 1}</div>`
+        ).join('');
+
+        return `
+          <div class="panel">
+            <div class="row">
+              <strong>${cat.icon} ${cat.label}</strong>
+              <span class="muted">${count}/${GOAL} · Gratis: ${rewards}</span>
+            </div>
+            <div class="stamps">${stamps}</div>
+            ${staffMode ? `
+              <div class="row" style="justify-content:flex-start;">
+                <button class="primary" data-add="${cat.key}">+1 Sello</button>
+                ${count >= GOAL ? `<button class="ok" data-redeem="${cat.key}" data-rk="${cat.rewardKey}">Canjear</button>` : ''}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      document.querySelectorAll('[data-add]').forEach(btn => {
+        btn.onclick = () => mutate(btn.dataset.add, null, 1);
+      });
+      document.querySelectorAll('[data-redeem]').forEach(btn => {
+        btn.onclick = () => mutate(btn.dataset.redeem, btn.dataset.rk, -GOAL);
+      });
+    }
+
+    async function mutate(key, rewardKey, delta) {
+      if (!staffMode || !current) return;
+
+      if (!rewardKey && minutesSince(current.last_stamp_at) < COOLDOWN_MINUTES) {
+        const ok = confirm(`Esta tarjeta ya recibió un sello hace menos de ${COOLDOWN_MINUTES} minutos. ¿Seguro que quieres añadir otro?`);
+        if (!ok) return;
+      }
+
+      const patch = { updated_at: new Date().toISOString() };
+      if (rewardKey) {
+        patch[key] = Math.max(0, (current[key] || 0) + delta);
+        patch[rewardKey] = (current[rewardKey] || 0) + 1;
+      } else {
+        patch[key] = Math.min(GOAL, (current[key] || 0) + delta);
+        patch.last_stamp_at = new Date().toISOString();
+        patch.last_stamp_cat = key;
+      }
+
+      const { data } = await supabase.from('loyalty_cards').update(patch).eq('id', current.id).select().single();
+      if (data) current = data;
+      render();
+    }
+
+    document.getElementById('toggleStaffBtn').onclick = async () => {
+      if (!staffMode) {
+        const pin = prompt('PIN del personal:');
+        if (pin !== STAFF_PIN) return alert('PIN incorrecto');
+        staffMode = true;
+      } else {
+        staffMode = false;
+      }
+      await loadData();
+    };
+
+    document.getElementById('clientSelect').onchange = (e) => {
+      current = clients.find(c => c.id === e.target.value) || null;
+      render();
+    };
+
+    document.getElementById('createBtn').onclick = async () => {
+      const name = document.getElementById('newName').value.trim();
+      if (!name) return;
+      const id = 'bar-' + Math.random().toString(36).slice(2, 8);
+      const { data } = await supabase.from('loyalty_cards').insert({ id, name }).select().single();
+      if (data) {
+        document.getElementById('newName').value = '';
+        await loadData();
+        current = clients.find(c => c.id === id) || data;
+        render();
+      }
+    };
+
+    document.getElementById('copyUrlBtn').onclick = () => {
+      navigator.clipboard?.writeText(document.getElementById('shareUrl').textContent);
+      alert('Enlace copiado');
+    };
+
+    document.getElementById('downloadQrBtn').onclick = () => {
+      if (!current) return;
+      const canvas = document.getElementById('qrCanvas');
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = `qr-${current.id}.png`;
+      a.click();
+    };
+
+    loadData();
+  </script>
+</body>
+</html>
