@@ -30,7 +30,8 @@
     .alert { background: rgba(231,111,81,0.16); border: 1px solid rgba(231,111,81,0.5); color: #ffd4c9; padding: 10px 12px; border-radius: 10px; font-size: 0.9rem; }
     .hidden { display: none; }
   </style>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js" onerror="this.src='https://unpkg.com/qrcode@1.5.4/build/qrcode.min.js'"></script> <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js" onerror="this.src='https://unpkg.com/qrcode@1.5.4/build/qrcode.min.js'"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 </head>
 <body>
   <div class="app">
@@ -55,11 +56,6 @@
         <input id="newName" type="text" placeholder="Nombre o mote del cliente" />
         <button id="createBtn" class="ok">+ Crear tarjeta</button>
       </div>
-      <div class="link-box">
-        Enlace personal: <strong id="shareUrl"></strong>
-        <button id="copyUrlBtn" style="margin-left:8px;">Copiar enlace</button>
-      </div>
-    </div>
       <div class="link-box">
         Enlace personal: <strong id="shareUrl"></strong>
         <button id="copyUrlBtn" style="margin-left:8px;">Copiar enlace</button>
@@ -104,6 +100,7 @@
     let staffMode = false;
     let clients = [];
     let current = null;
+    let qrScanner = null;
 
     const CATS = [
       { key: 'cafes', rewardKey: 'rewards_cafes', label: 'Cafés', icon: '☕' },
@@ -265,6 +262,7 @@
         if (pin !== STAFF_PIN) return alert('PIN incorrecto');
         staffMode = true;
       } else {
+        await stopScanner();
         staffMode = false;
       }
       await loadData();
@@ -301,7 +299,6 @@
       a.download = `qr-${current.id}.png`;
       a.click();
     };
-let qrScanner = null;
 
     function extractClientId(text) {
       try {
@@ -365,6 +362,7 @@ let qrScanner = null;
     };
 
     document.getElementById('stopScanBtn').onclick = stopScanner;
+
     loadData();
   </script>
 </body>
