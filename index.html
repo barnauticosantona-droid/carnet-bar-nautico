@@ -46,10 +46,20 @@
 
     <div id="staffPanel" class="panel hidden">
       <div class="row" style="justify-content:flex-start;">
+        <button id="scanQrBtn" class="primary">📷 Escanear QR cliente</button>
+        <button id="stopScanBtn" class="hidden">Cerrar cámara</button>
+      </div>
+      <div id="qrReader" class="hidden" style="width:100%;max-width:340px;margin:0 auto;border-radius:12px;overflow:hidden;"></div>
+      <div class="row" style="justify-content:flex-start;">
         <select id="clientSelect"></select>
         <input id="newName" type="text" placeholder="Nombre o mote del cliente" />
         <button id="createBtn" class="ok">+ Crear tarjeta</button>
       </div>
+      <div class="link-box">
+        Enlace personal: <strong id="shareUrl"></strong>
+        <button id="copyUrlBtn" style="margin-left:8px;">Copiar enlace</button>
+      </div>
+    </div>
       <div class="link-box">
         Enlace personal: <strong id="shareUrl"></strong>
         <button id="copyUrlBtn" style="margin-left:8px;">Copiar enlace</button>
