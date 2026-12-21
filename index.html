@@ -301,7 +301,70 @@
       a.download = `qr-${current.id}.png`;
       a.click();
     };
+let qrScanner = null;
 
+    function extractClientId(text) {
+      try {
+        const u = new URL(text);
+        return u.searchParams.get('c') || text.trim();
+      } catch {
+        return text.trim();
+      }
+    }
+
+    async function stopScanner() {
+      const readerDiv = document.getElementById('qrReader');
+      if (qrScanner) {
+        try { await qrScanner.stop(); } catch {}
+        try { await qrScanner.clear(); } catch {}
+        qrScanner = null;
+      }
+      readerDiv.classList.add('hidden');
+      document.getElementById('stopScanBtn').classList.add('hidden');
+      document.getElementById('scanQrBtn').classList.remove('hidden');
+    }
+
+    document.getElementById('scanQrBtn').onclick = async () => {
+      if (!window.Html5Qrcode) {
+        return alert('No se pudo cargar el lector de QR. Comprueba la conexión.');
+      }
+      const readerDiv = document.getElementById('qrReader');
+      readerDiv.classList.remove('hidden');
+      document.getElementById('scanQrBtn').classList.add('hidden');
+      document.getElementById('stopScanBtn').classList.remove('hidden');
+
+      qrScanner = new Html5Qrcode('qrReader');
+      try {
+        await qrScanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          async (decodedText) => {
+            const id = extractClientId(decodedText);
+            await stopScanner();
+            let found = clients.find(c => c.id === id);
+            if (!found) {
+              const { data } = await supabase.from('loyalty_cards').select('*').eq('id', id).single();
+              if (data) {
+                clients.unshift(data);
+                found = data;
+              }
+            }
+            if (found) {
+              current = found;
+              render();
+              if (navigator.vibrate) navigator.vibrate(100);
+            } else {
+              alert('No se encontró ninguna tarjeta con el código: ' + id);
+            }
+          }
+        );
+      } catch (err) {
+        await stopScanner();
+        alert('No se pudo abrir la cámara. Asegúrate de dar permisos de cámara al navegador.');
+      }
+    };
+
+    document.getElementById('stopScanBtn').onclick = stopScanner;
     loadData();
   </script>
 </body>
