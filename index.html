@@ -164,9 +164,13 @@
       img.src = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(url)}`;
     }
 
-    function render() {
+  function render() {
+      const toggleBtn = document.getElementById('toggleStaffBtn');
+      const hideStaffToggle = Boolean(lockedClientId) && !staffMode;
+      toggleBtn.classList.toggle('hidden', hideStaffToggle);
+
       document.getElementById('staffPanel').classList.toggle('hidden', !staffMode);
-      document.getElementById('toggleStaffBtn').textContent = staffMode ? 'Salir de Modo Barra' : 'Modo Barra (PIN)';
+      toggleBtn.textContent = staffMode ? 'Salir de Modo Barra' : 'Modo Barra (PIN)';
 
       const select = document.getElementById('clientSelect');
       select.innerHTML = clients.map(c => `<option value="${c.id}" ${current?.id === c.id ? 'selected' : ''}>${c.name}</option>`).join('');
